@@ -22,25 +22,37 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPackets = async () => {
-    try {
-      const res = await fetch('http://localhost:5260/v1/packets'); // Default ASP.NET core port, could be 5000/5001
-      if (!res.ok) throw new Error('Failed to fetch data');
-      const data = await res.json();
-      setPackets(data);
-      setError(null);
-    } catch (err) {
-      console.error(err);
-      setError('Could not connect to AgentWire API. Ensure the backend is running.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchPackets();
-    const interval = setInterval(fetchPackets, 5000);
-    return () => clearInterval(interval);
+    let cancelled = false;
+    const fetchPackets = async () => {
+      try {
+        const res = await fetch('http://localhost:5260/v1/packets'); // Default ASP.NET core port, could be 5000/5001
+        if (!res.ok) throw new Error('Failed to fetch data');
+        const data = await res.json();
+        if (!cancelled) {
+          setPackets(data);
+          setError(null);
+        }
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          setError('Could not connect to AgentWire API. Ensure the backend is running.');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchPackets();
+    const interval = setInterval(() => {
+      void fetchPackets();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   return (

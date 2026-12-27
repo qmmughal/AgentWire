@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test-dotnet:
     runs-on: ubuntu-latest
@@ -14,25 +17,25 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '9.0.x' # Update to 10.0 when available
+        dotnet-version: '10.0.x'
     - name: Restore dependencies
-      run: dotnet restore src/AgentWire.sln
+      run: dotnet restore src/AgentWire.slnx
     - name: Build
-      run: dotnet build src/AgentWire.sln --no-restore
+      run: dotnet build src/AgentWire.slnx --no-restore
     - name: Test
-      run: dotnet test src/AgentWire.sln --no-build --verbosity normal
+      run: dotnet test src/AgentWire.slnx --no-build --verbosity normal
 
   build-and-test-frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/Client/Web
+        working-directory: src/Client/dashboard
     steps:
     - uses: actions/checkout@v4
     - name: Use Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20.x'
+        node-version: '22.x'
     - name: Install dependencies
       run: npm ci
     - name: Lint
@@ -42,11 +45,34 @@ jobs:
 
   security-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
     steps:
     - uses: actions/checkout@v4
-    - name: Run CodeQL Analysis
+    - name: Setup .NET
+      if: matrix.language == 'csharp'
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+    - name: Initialize CodeQL
       uses: github/codeql-action/init@v3
       with:
-        languages: csharp, javascript
+        languages: ${{ matrix.language }}
+        build-mode: ${{ matrix.build-mode }}
+    - name: Build .NET solution for CodeQL
+      if: matrix.language == 'csharp'
+      run: dotnet build src/AgentWire.slnx
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v3
+      with:
+        category: "/language:${{ matrix.language }}"
